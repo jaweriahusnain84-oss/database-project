@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Relational Model — Online Bag Shop</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #f4f3ef;
+      --surface:    #ffffff;
+      --border:     #dedad0;
+      --text:       #18180f;
+      --muted:      #6a6960;
+      --mono:       'Menlo', 'Consolas', 'Courier New', monospace;
+      --sans:       -apple-system, 'Segoe UI', sans-serif;
+      --radius:     10px;
+      --shadow:     0 1px 8px rgba(0,0,0,0.07);
+
+      /* badge colors */
+      --core-bg:    #dce8fc; --core-text:  #1a3f8a;
+      --order-bg:   #d4f0e3; --order-text: #0a5c3a;
+      --support-bg: #fde8c2; --support-text:#7a4a08;
+      --extra-bg:   #ece9e2; --extra-text: #4a4840;
+
+      /* key tag colors */
+      --pk-bg:      #e6edfc; --pk-text:    #1a4ab0;
+      --fk-bg:      #e2f4ec; --fk-text:    #0d6640;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:         #111110;
+        --surface:    #1c1c1a;
+        --border:     #2d2d2a;
+        --text:       #e6e4dc;
+        --muted:      #8a8880;
+
+        --core-bg:    #172040; --core-text:  #7ca4f0;
+        --order-bg:   #0e2e20; --order-text: #5acb94;
+        --support-bg: #2e1f08; --support-text:#e8a840;
+        --extra-bg:   #232220; --extra-text: #b0ada4;
+
+        --pk-bg:      #162048; --pk-text:    #7ca4f0;
+        --fk-bg:      #0c2e1c; --fk-text:    #5acb94;
+      }
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 40px 24px 60px;
+    }
+
+    header {
+      max-width: 960px;
+      margin: 0 auto 32px;
+    }
+
+    header h1 {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.4px;
+    }
+
+    header p {
+      margin-top: 6px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* filter bar */
+    .filter-bar {
+      max-width: 960px;
+      margin: 0 auto 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .filter-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .filter-btn:hover, .filter-btn.active {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    /* table grid */
+    .grid {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .tbl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transition: opacity 0.2s;
+    }
+
+    .tbl-card.hidden { display: none; }
+
+    .tbl-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tbl-name {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text);
+      flex: 1;
+    }
+
+    .tbl-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 20px;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-core    { background: var(--core-bg);    color: var(--core-text); }
+    .badge-order   { background: var(--order-bg);   color: var(--order-text); }
+    .badge-support { background: var(--support-bg); color: var(--support-text); }
+    .badge-extra   { background: var(--extra-bg);   color: var(--extra-text); }
+
+    .tbl-toggle {
+      font-size: 18px;
+      color: var(--muted);
+      line-height: 1;
+      transition: transform 0.2s;
+    }
+
+    .tbl-card.collapsed .tbl-toggle { transform: rotate(-90deg); }
+
+    .tbl-body { overflow: hidden; }
+    .tbl-card.collapsed .tbl-body { display: none; }
+
+    /* column header row */
+    .col-header {
+      display: grid;
+      grid-template-columns: 52px 170px 140px 1fr;
+      gap: 0;
+      padding: 7px 18px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .col-row {
+      display: grid;
+      grid-template-columns: 52px 170px 140px 1fr;
+      gap: 0;
+      padding: 8px 18px;
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+      transition: background 0.1s;
+    }
+
+    .col-row:last-child { border-bottom: none; }
+    .col-row:hover { background: var(--bg); }
+
+    .key-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .key-pk { background: var(--pk-bg); color: var(--pk-text); }
+    .key-fk { background: var(--fk-bg); color: var(--fk-text); }
+
+    .col-name {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    .col-name.is-pk { font-weight: 700; }
+
+    .col-type {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .col-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .col-note a {
+      color: var(--core-text);
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+
+    /* summary footer */
+    .summary {
+      max-width: 960px;
+      margin: 32px auto 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat-num {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    @media (max-width: 600px) {
+      .col-header, .col-row {
+        grid-template-columns: 48px 1fr 1fr;
+      }
+      .col-header > span:last-child,
+      .col-row > .col-note { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Relational Table Model</h1>
+  <p>Online Bag Shop · 12 tables · All primary keys, foreign keys, types &amp; constraints</p>
+</header>
+
+<div class="filter-bar">
+  <span class="filter-label">Filter:</span>
+  <button class="filter-btn active" onclick="filterTables('all', this)">All</button>
+  <button class="filter-btn" onclick="filterTables('core', this)">Core</button>
+  <button class="filter-btn" onclick="filterTables('order', this)">Order flow</button>
+  <button class="filter-btn" onclick="filterTables('support', this)">Support</button>
+  <button class="filter-btn" onclick="filterTables('extra', this)">Extra</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="summary">
+  <div class="stat"><div class="stat-num">12</div><div class="stat-label">Tables</div></div>
+  <div class="stat"><div class="stat-num">55</div><div class="stat-label">Columns</div></div>
+  <div class="stat"><div class="stat-num">18</div><div class="stat-label">Relationships</div></div>
+  <div class="stat"><div class="stat-num">12</div><div class="stat-label">FK constraints</div></div>
+</div>
+
+<script>
+const tables = [
+  {
+    name: 'CUSTOMERS', badge: 'Core', group: 'core',
+    desc: 'Registered shoppers',
+    cols: [
+      { key:'PK', name:'id',            type:'INT',          note:'Auto-increment primary key' },
+      { key:'',   name:'name',          type:'VARCHAR(255)', note:'Full name — NOT NULL' },
+      { key:'',   name:'email',         type:'VARCHAR(255)', note:'Login email — UNIQUE, NOT NULL' },
+      { key:'',   name:'password_hash', type:'VARCHAR(255)', note:'Bcrypt / Argon2 hash — NOT NULL' },
+      { key:'',   name:'phone',         type:'VARCHAR(20)',  note:'Optional contact number' },
+      { key:'',   name:'created_at',    type:'TIMESTAMP',    note:'DEFAULT CURRENT_TIMESTAMP' },
+    ]
+  },
+  {
+    name: 'ADDRESSES', badge: 'Core', group: 'core',
+    desc: 'Delivery addresses per customer',
+    cols: [
+      { key:'PK', name:'id',          type:'INT',          note:'Auto-increment primary key' },
+      { key:'FK', name:'customer_id', type:'INT',          note:'→ CUSTOMERS.id · ON DELETE CASCADE' },
+      { key:'',   name:'label',       type:'VARCHAR(50)',  note:"e.g. Home, Office — DEFAULT 'Home'" },
+      { key:'',   name:'street',      type:'TEXT',         note:'NOT NULL' },
+      { key:'',   name:'city',        type:'VARCHAR(100)', note:'NOT NULL' },
+      { key:'',   name:'country',     type:'VARCHAR(100)', note:'NOT NULL' },
+      { key:'',   name:'postal_code', type:'VARCHAR(20)',  note:'NOT NULL' },
+    ]
+  },
+  {
+    name: 'CATEGORIES', badge: 'Support', group: 'support',
+    desc: 'Hierarchical product categories',
+    cols: [
+      { key:'PK', name:'id',        type:'INT',          note:'Auto-increment primary key' },
+      { key:'FK', name:'parent_id', type:'INT',          note:'Self-ref → CATEGORIES.id · NULL = top-level · ON DELETE SET NULL' },
+      { key:'',   name:'name',      type:'VARCHAR(100)', note:'e.g. Bags, Handbags, Clutches — NOT NULL' },
+    ]
+  },
+  {
+    name: 'BRANDS', badge: 'Support', group: 'support',
+    desc: 'Bag manufacturers / designers',
+    cols: [
+      { key:'PK', name:'id',      type:'INT',          note:'Auto-increment primary key' },
+      { key:'',   name:'name',    type:'VARCHAR(100)', note:'Brand name — UNIQUE, NOT NULL' },
+      { key:'',   name:'country', type:'VARCHAR(100)', note:'Country of origin — nullable' },
+    ]
+  },
+  {
+    name: 'PRODUCTS', badge: 'Core', group: 'core',
+    desc: 'Bag listings in the shop',
+    cols: [
+      { key:'PK', name:'id',          type:'INT',           note:'Auto-increment primary key' },
+      { key:'FK', name:'category_id', type:'INT',           note:'→ CATEGORIES.id · ON DELETE SET NULL' },
+      { key:'FK', name:'brand_id',    type:'INT',           note:'→ BRANDS.id · ON DELETE SET NULL' },
+      { key:'',   name:'name',        type:'VARCHAR(255)',  note:'Product title — NOT NULL' },
+      { key:'',   name:'description', type:'TEXT',          note:'Long description — nullable' },
+      { key:'',   name:'price',       type:'DECIMAL(10,2)', note:'Base price — CHECK (price >= 0)' },
+      { key:'',   name:'stock_qty',   type:'INT',           note:'Available units — DEFAULT 0, CHECK (stock_qty >= 0)' },
+      { key:'',   name:'image_url',   type:'VARCHAR(500)',  note:'Primary image URL — nullable' },
+      { key:'',   name:'created_at',  type:'TIMESTAMP',     note:'DEFAULT CURRENT_TIMESTAMP' },
+    ]
+  },
+  {
+    name: 'PRODUCT_VARIANTS', badge: 'Core', group: 'core',
+    desc: 'Color / size options per product',
+    cols: [
+      { key:'PK', name:'id',          type:'INT',         note:'Auto-increment primary key' },
+      { key:'FK', name:'product_id',  type:'INT',         note:'→ PRODUCTS.id · ON DELETE CASCADE' },
+      { key:'',   name:'color',       type:'VARCHAR(50)', note:'e.g. Black, Tan — nullable' },
+      { key:'',   name:'size',        type:'VARCHAR(20)', note:'e.g. S, M, L, 13" — nullable' },
+      { key:'',   name:'extra_stock', type:'INT',         note:'Variant-specific stock — CHECK (>= 0)' },
+    ]
+  },
+  {
+    name: 'ORDERS', badge: 'Order', group: 'order',
+    desc: 'Customer purchase records',
+    cols: [
+      { key:'PK', name:'id',           type:'INT',           note:'Auto-increment primary key' },
+      { key:'FK', name:'customer_id',  type:'INT',           note:'→ CUSTOMERS.id · ON DELETE RESTRICT' },
+      { key:'FK', name:'address_id',   type:'INT',           note:'→ ADDRESSES.id · ON DELETE RESTRICT' },
+      { key:'',   name:'status',       type:'ENUM',          note:"'pending','confirmed','shipped','delivered','cancelled'" },
+      { key:'',   name:'total_amount', type:'DECIMAL(10,2)', note:'Final charged amount — CHECK (>= 0)' },
+      { key:'',   name:'placed_at',    type:'TIMESTAMP',     note:'DEFAULT CURRENT_TIMESTAMP' },
+    ]
+  },
+  {
+    name: 'ORDER_ITEMS', badge: 'Order', group: 'order',
+    desc: 'Line items belonging to each order',
+    cols: [
+      { key:'PK', name:'id',         type:'INT',           note:'Auto-increment primary key' },
+      { key:'FK', name:'order_id',   type:'INT',           note:'→ ORDERS.id · ON DELETE CASCADE' },
+      { key:'FK', name:'product_id', type:'INT',           note:'→ PRODUCTS.id · ON DELETE RESTRICT' },
+      { key:'FK', name:'variant_id', type:'INT',           note:'→ PRODUCT_VARIANTS.id · nullable · ON DELETE SET NULL' },
+      { key:'',   name:'quantity',   type:'INT',           note:'Units ordered — CHECK (quantity > 0)' },
+      { key:'',   name:'unit_price', type:'DECIMAL(10,2)', note:'Price snapshot at purchase time — CHECK (>= 0)' },
+    ]
+  },
+  {
+    name: 'PAYMENTS', badge: 'Order', group: 'order',
+    desc: 'One payment record per order (1:1)',
+    cols: [
+      { key:'PK', name:'id',       type:'INT',           note:'Auto-increment primary key' },
+      { key:'FK', name:'order_id', type:'INT',           note:'→ ORDERS.id · UNIQUE (enforces 1:1) · ON DELETE CASCADE' },
+      { key:'',   name:'method',   type:'ENUM',          note:"'credit_card','debit_card','paypal','cod','bank_transfer'" },
+      { key:'',   name:'status',   type:'ENUM',          note:"'pending','completed','failed','refunded'" },
+      { key:'',   name:'amount',   type:'DECIMAL(10,2)', note:'Amount paid — CHECK (>= 0)' },
+      { key:'',   name:'paid_at',  type:'TIMESTAMP',     note:'NULL until payment confirmed' },
+    ]
+  },
+  {
+    name: 'REVIEWS', badge: 'Extra', group: 'extra',
+    desc: 'Product ratings and comments',
+    cols: [
+      { key:'PK', name:'id',          type:'INT',       note:'Auto-increment primary key' },
+      { key:'FK', name:'customer_id', type:'INT',       note:'→ CUSTOMERS.id · ON DELETE CASCADE' },
+      { key:'FK', name:'product_id',  type:'INT',       note:'→ PRODUCTS.id · ON DELETE CASCADE' },
+      { key:'',   name:'rating',      type:'TINYINT',   note:'1–5 stars — CHECK (rating BETWEEN 1 AND 5)' },
+      { key:'',   name:'comment',     type:'TEXT',      note:'Review body — nullable' },
+      { key:'',   name:'created_at',  type:'TIMESTAMP', note:'DEFAULT CURRENT_TIMESTAMP' },
+    ]
+  },
+  {
+    name: 'CART', badge: 'Extra', group: 'extra',
+    desc: 'Active shopping cart items',
+    cols: [
+      { key:'PK', name:'id',          type:'INT', note:'Auto-increment primary key' },
+      { key:'FK', name:'customer_id', type:'INT', note:'→ CUSTOMERS.id · ON DELETE CASCADE' },
+      { key:'FK', name:'product_id',  type:'INT', note:'→ PRODUCTS.id · ON DELETE CASCADE' },
+      { key:'FK', name:'variant_id',  type:'INT', note:'→ PRODUCT_VARIANTS.id · nullable · ON DELETE SET NULL' },
+      { key:'',   name:'quantity',    type:'INT', note:'DEFAULT 1 — CHECK (quantity > 0)' },
+    ]
+  },
+  {
+    name: 'COUPONS', badge: 'Extra', group: 'extra',
+    desc: 'Discount codes for checkout',
+    cols: [
+      { key:'PK', name:'id',         type:'INT',           note:'Auto-increment primary key' },
+      { key:'',   name:'code',       type:'VARCHAR(50)',   note:'Discount code — UNIQUE, NOT NULL' },
+      { key:'',   name:'type',       type:'ENUM',          note:"'percentage' or 'fixed'" },
+      { key:'',   name:'value',      type:'DECIMAL(10,2)', note:'Discount amount or % — CHECK (value > 0)' },
+      { key:'',   name:'min_order',  type:'DECIMAL(10,2)', note:'Minimum cart total to apply — nullable' },
+      { key:'',   name:'expires_at', type:'TIMESTAMP',     note:'NULL = no expiry' },
+      { key:'',   name:'is_active',  type:'TINYINT(1)',    note:'1 = active, 0 = disabled — DEFAULT 1' },
+    ]
+  },
+];
+
+const badgeClass = { Core:'badge-core', Order:'badge-order', Support:'badge-support', Extra:'badge-extra' };
+
+function buildGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = tables.map(t => `
+    <div class="tbl-card" data-group="${t.group}" id="card-${t.name}">
+      <div class="tbl-header" onclick="toggle('${t.name}')">
+        <span class="tbl-name">${t.name}</span>
+        <span style="font-size:12px;color:var(--muted);flex:1;padding-left:10px">${t.desc}</span>
+        <span class="tbl-badge ${badgeClass[t.badge]}">${t.badge}</span>
+        <span class="tbl-toggle">▾</span>
+      </div>
+      <div class="tbl-body">
+        <div class="col-header">
+          <span>Key</span><span>Column</span><span>Type</span><span>Notes / Constraints</span>
+        </div>
+        ${t.cols.map(c => `
+          <div class="col-row">
+            <span>${c.key ? `<span class="key-tag key-${c.key.toLowerCase()}">${c.key}</span>` : ''}</span>
+            <span class="col-name${c.key==='PK'?' is-pk':''}">${c.name}</span>
+            <span class="col-type">${c.type}</span>
+            <span class="col-note">${c.note}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function toggle(name) {
+  document.getElementById('card-'+name).classList.toggle('collapsed');
+}
+
+function filterTables(group, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.tbl-card').forEach(card => {
+    if (group === 'all' || card.dataset.group === group) {
+      card.classList.remove('hidden');
+    } else {
+      card.classList.add('hidden');
+    }
+  });
+}
+
+buildGrid();
+</script>
+</body>
+</html>
